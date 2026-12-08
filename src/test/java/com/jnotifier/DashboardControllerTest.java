@@ -8,6 +8,7 @@ import java.util.Map;
 import com.jnotifier.controllers.DashboardController;
 import com.jnotifier.payload.response.ApiResponse;
 import com.jnotifier.repository.ApplicationRepository;
+import com.jnotifier.repository.FreelanceJobRepository;
 import com.jnotifier.repository.MediaRepository;
 import com.jnotifier.repository.NoticeRepository;
 import com.jnotifier.repository.UserRepository;
@@ -37,6 +38,9 @@ public class DashboardControllerTest {
     @Mock
     private MediaRepository mediaRepository;
 
+    @Mock
+    private FreelanceJobRepository freelanceJobRepository;
+
     @InjectMocks
     private DashboardController dashboardController;
 
@@ -48,6 +52,9 @@ public class DashboardControllerTest {
         when(mediaRepository.countActiveMedia()).thenReturn(10L);
         when(applicationRepository.countByStatusFalse()).thenReturn(4L);
         when(noticeRepository.countArchivedNotices()).thenReturn(2L);
+        when(freelanceJobRepository.countTotalFreelanceJobs()).thenReturn(12L);
+        when(freelanceJobRepository.countActiveFreelanceJobs()).thenReturn(9L);
+        when(freelanceJobRepository.countArchivedFreelanceJobs()).thenReturn(3L);
 
         ResponseEntity<ApiResponse<Map<String, Object>>> response = dashboardController.getDashboardStats();
 
@@ -59,6 +66,9 @@ public class DashboardControllerTest {
         assertThat(response.getBody().getData()).containsEntry("totalMedias", 10L);
         assertThat(response.getBody().getData()).containsEntry("archivedJobs", 4L);
         assertThat(response.getBody().getData()).containsEntry("archivedNotices", 2L);
+        assertThat(response.getBody().getData()).containsEntry("totalFreelanceJobs", 12L);
+        assertThat(response.getBody().getData()).containsEntry("activeFreelanceJobs", 9L);
+        assertThat(response.getBody().getData()).containsEntry("archivedFreelanceJobs", 3L);
     }
 
     @Test
@@ -81,5 +91,20 @@ public class DashboardControllerTest {
         assertThat(response.getStatusCode().is2xxSuccessful()).isTrue();
         assertThat(response.getBody()).isNotNull();
         assertThat(response.getBody().getData()).containsEntry("archivedNotices", 3L);
+    }
+
+    @Test
+    void testGetFreelanceJobAnalytics() {
+        when(freelanceJobRepository.countTotalFreelanceJobs()).thenReturn(14L);
+        when(freelanceJobRepository.countActiveFreelanceJobs()).thenReturn(10L);
+        when(freelanceJobRepository.countArchivedFreelanceJobs()).thenReturn(4L);
+
+        ResponseEntity<ApiResponse<Map<String, Object>>> totalRes = dashboardController.getTotalFreelanceJobs();
+        ResponseEntity<ApiResponse<Map<String, Object>>> activeRes = dashboardController.getActiveFreelanceJobs();
+        ResponseEntity<ApiResponse<Map<String, Object>>> archivedRes = dashboardController.getArchivedFreelanceJobs();
+
+        assertThat(totalRes.getBody().getData()).containsEntry("totalFreelanceJobs", 14L);
+        assertThat(activeRes.getBody().getData()).containsEntry("activeFreelanceJobs", 10L);
+        assertThat(archivedRes.getBody().getData()).containsEntry("archivedFreelanceJobs", 4L);
     }
 }

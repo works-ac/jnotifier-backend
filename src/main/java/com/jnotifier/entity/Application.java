@@ -50,6 +50,9 @@ public class Application extends BaseEntity {
     @Column(name = "apply_link", columnDefinition = "VARCHAR(250)")
     private String applyLink;
 
+    @Column(name = "is_deleted")
+    private Boolean isDeleted = false;
+
     public Application() {
     }
 
@@ -143,5 +146,13 @@ public class Application extends BaseEntity {
 
     public void setAdvFileName(String advFileName) {
         this.advFileName = advFileName;
+    }
+
+    public Boolean getIsDeleted() {
+        return isDeleted;
+    }
+
+    public void setIsDeleted(Boolean isDeleted) {
+        this.isDeleted = isDeleted;
     }
 }

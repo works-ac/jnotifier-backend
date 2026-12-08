@@ -9,6 +9,7 @@ import com.jnotifier.app.JNotifierConstants;
 import com.jnotifier.entity.Application;
 import com.jnotifier.entity.Category;
 import com.jnotifier.exception.GenericException;
+import com.jnotifier.helpers.EditLockHelper;
 import com.jnotifier.helpers.ExcelHelper;
 import com.jnotifier.helpers.FileHelper;
 import com.jnotifier.payload.request.ApplicationRequest;
@@ -54,6 +55,9 @@ public class AdminJobController {
 
     @Autowired
     private ExcelHelper excelHelper;
+
+    @Autowired
+    private EditLockHelper editLockHelper;
 
     // --- Job Application Endpoints ---
 
@@ -208,6 +212,9 @@ public class AdminJobController {
                                                                       @Valid @ModelAttribute ApplicationRequest request,
                                                                       @RequestParam(value = "file", required = false) MultipartFile file,
                                                                       @RequestParam(value = "advFile", required = false) MultipartFile advFile) throws IOException {
+        Application existingApplication = applicationService.findById(id);
+        editLockHelper.validateEditable(existingApplication.getCreatedAt(), "Job");
+
         // Info: Processing upcoming markdown file.
         if (file != null && !file.isEmpty()) {
             String originalFilename = file.getOriginalFilename();

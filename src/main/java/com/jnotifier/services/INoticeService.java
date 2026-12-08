@@ -1,6 +1,7 @@
 package com.jnotifier.services;
 
 import com.jnotifier.payload.request.AddNewNoticeRequest;
+import com.jnotifier.payload.request.ApplicationRequest;
 import com.jnotifier.payload.request.UpdateNoticeRequest;
 import com.jnotifier.payload.response.ServiceReply;
 import org.springframework.data.domain.Pageable;
@@ -19,6 +20,8 @@ public interface INoticeService {
     public ServiceReply markAsArchived(Long id);
 
     public ServiceReply markAsActive(Long id);
+
+    public ServiceReply convertNoticeToJob(Long noticeId, ApplicationRequest request, MultipartFile file, MultipartFile advFile) throws IOException;
 
     /* GET METHODS */
     public ServiceReply getAllActiveNotices(String createdBy, Pageable pageable);

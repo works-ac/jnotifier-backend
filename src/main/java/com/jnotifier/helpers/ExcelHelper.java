@@ -2,6 +2,7 @@ package com.jnotifier.helpers;
 
 import com.jnotifier.exception.GenericException;
 import com.jnotifier.payload.request.ApplicationRequest;
+import com.jnotifier.payload.request.FreelanceJobRequest;
 import com.jnotifier.payload.response.ApiResponse;
 import org.apache.poi.ss.usermodel.*;
 import org.springframework.stereotype.Component;
@@ -19,6 +20,7 @@ public class ExcelHelper {
 
     private static final int HEADER_ROW_INDEX = 5; // 0-based index for Row 6
     private static final int DATA_START_ROW_INDEX = 6; // 0-based index for Row 7
+    private static final int FREELANCE_DATA_START_ROW_INDEX = 4; // 0-based index for Row 5 (after Row 4 header)
     private static final int MAX_JOBS = 25;
 
     private static final DateTimeFormatter[] DATE_FORMATTERS = new DateTimeFormatter[]{
@@ -103,6 +105,66 @@ public class ExcelHelper {
         req.setStatus(true);
 
         return req;
+    }
+
+    public List<FreelanceJobRequest> parseFreelanceJobsFromExcel(InputStream inputStream) {
+        List<FreelanceJobRequest> freelanceJobs = new ArrayList<>();
+
+        try (Workbook workbook = WorkbookFactory.create(inputStream)) {
+            Sheet sheet = workbook.getSheetAt(0);
+            if (sheet == null) {
+                throw new GenericException(ApiResponse.error("INVALID_EXCEL", "Excel file has no sheets."));
+            }
+
+            int lastRowNum = sheet.getLastRowNum();
+            for (int r = FREELANCE_DATA_START_ROW_INDEX; r <= lastRowNum; r++) {
+                Row row = sheet.getRow(r);
+                if (row == null || isRowEmptyInRange(row, 1, 4)) {
+                    continue;
+                }
+
+                String status = getCellStringValue(row.getCell(4));
+                if (status != null && "uploaded".equalsIgnoreCase(status.trim())) {
+                    continue;
+                }
+
+                if (freelanceJobs.size() >= MAX_JOBS) {
+                    throw new GenericException(ApiResponse.error("EXCEEDS_MAX_LIMIT",
+                            "You can create at most " + MAX_JOBS + " freelance jobs at a time from this template."));
+                }
+
+                String title = getCellStringValue(row.getCell(1));
+                String tags = getCellStringValue(row.getCell(2));
+                String description = getCellStringValue(row.getCell(3));
+
+                freelanceJobs.add(new FreelanceJobRequest(title, description, tags));
+            }
+
+            if (freelanceJobs.isEmpty()) {
+                throw new GenericException(ApiResponse.error("NO_DATA_FOUND",
+                        "No pending freelance job records found in the uploaded excel file."));
+            }
+
+            return freelanceJobs;
+        } catch (GenericException ge) {
+            throw ge;
+        } catch (Exception e) {
+            throw new GenericException(ApiResponse.error("EXCEL_PARSING_ERROR",
+                    "Failed to parse excel file: " + e.getMessage()));
+        }
+    }
+
+    private boolean isRowEmptyInRange(Row row, int startCol, int endCol) {
+        for (int c = startCol; c <= endCol; c++) {
+            Cell cell = row.getCell(c);
+            if (cell != null && cell.getCellType() != CellType.BLANK) {
+                String val = getCellStringValue(cell);
+                if (val != null && !val.trim().isEmpty()) {
+                    return false;
+                }
+            }
+        }
+        return true;
     }
 
     private boolean isRowEmpty(Row row) {

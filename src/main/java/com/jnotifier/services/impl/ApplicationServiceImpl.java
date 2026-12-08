@@ -3,9 +3,11 @@ package com.jnotifier.services.impl;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.time.LocalDate;
+import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
 import java.util.List;
 
+import com.jnotifier.helpers.EditLockHelper;
 import com.jnotifier.helpers.FileHelper;
 import com.jnotifier.payload.pojo.JobsListingsPojo;
 import com.jnotifier.services.core.FileStorageService;
@@ -38,6 +40,9 @@ public class ApplicationServiceImpl implements ApplicationService {
     @Autowired
     private FileHelper fileHelper;
 
+    @Autowired
+    private EditLockHelper editLockHelper = new EditLockHelper();
+
     @Override
     public Application save(ApplicationRequest request) {
         Application application = new Application();
@@ -49,6 +54,7 @@ public class ApplicationServiceImpl implements ApplicationService {
         application.setViewPageDescription(request.getViewPageDescription());
         application.setApplyLink(request.getApplyLink());
         application.setStatus(true);
+        application.setIsDeleted(false);
         application.setAdvFileName(request.getAdvFileName());
 
         if (request.getAdvNo() != null) {
@@ -127,6 +133,7 @@ public class ApplicationServiceImpl implements ApplicationService {
             application.setViewPageDescription(req.getViewPageDescription());
             application.setApplyLink(req.getApplyLink().trim());
             application.setStatus(true);
+            application.setIsDeleted(false);
             application.setAdvFileName(req.getAdvFileName());
 
             if (req.getAdvNo() != null && !req.getAdvNo().trim().isEmpty()) {
@@ -139,9 +146,16 @@ public class ApplicationServiceImpl implements ApplicationService {
         return applicationRepository.saveAll(applicationsToSave);
     }
 
+    private void ensureNotDeleted(Application application) {
+        if (Boolean.TRUE.equals(application.getIsDeleted())) {
+            throw new GenericException(ApiResponse.error("INVALID_REQUEST", "Deleted job cannot be modified."));
+        }
+    }
+
     @Override
     public Application uploadFiles(Long id, MultipartFile file, MultipartFile advFile) throws IOException {
         Application application = findById(id);
+        ensureNotDeleted(application);
 
         boolean hasFile = file != null && !file.isEmpty();
         boolean hasAdvFile = advFile != null && !advFile.isEmpty();
@@ -202,6 +216,8 @@ public class ApplicationServiceImpl implements ApplicationService {
     @Override
     public Application update(Long id, ApplicationRequest request) {
         Application application = findById(id);
+        ensureNotDeleted(application);
+        editLockHelper.validateEditable(application.getCreatedAt(), "Job");
 
         application.setTitle(request.getTitle());
         application.setTags(request.getTags());
@@ -246,6 +262,7 @@ public class ApplicationServiceImpl implements ApplicationService {
     @Override
     public Application updateStatus(Long id, Boolean status) {
         Application application = findById(id);
+        ensureNotDeleted(application);
         application.setStatus(status);
         return applicationRepository.save(application);
     }
@@ -288,10 +305,45 @@ public class ApplicationServiceImpl implements ApplicationService {
     public Page<Application> findApplicationsForUser(String username, boolean isSuperAdmin, int page, int size) {
         Pageable pageable = PageRequest.of(page, size, Sort.by("id").descending());
         if (isSuperAdmin) {
-            return applicationRepository.findAll(pageable);
+            return applicationRepository.findAllNotDeleted(pageable);
         } else {
             return applicationRepository.findByCreatedBy(username, pageable);
         }
+    }
+
+    @Override
+    public int softDeleteExpiredActiveJobs(LocalDate referenceDate, int graceDays) {
+        LocalDate today = referenceDate != null ? referenceDate : LocalDate.now();
+        int effectiveGraceDays = Math.max(0, graceDays);
+        LocalDate cutoffDate = today.minusDays(effectiveGraceDays);
+
+        List<Application> candidates = applicationRepository.findActiveExpiredJobsForSoftDelete(today, cutoffDate);
+        if (candidates == null || candidates.isEmpty()) {
+            return 0;
+        }
+
+        List<Application> toSoftDelete = new ArrayList<>();
+        for (Application application : candidates) {
+            LocalDate endDate = application.getApplicationEndDate();
+            boolean isActive = Boolean.TRUE.equals(application.getStatus());
+            boolean isAlreadyDeleted = Boolean.TRUE.equals(application.getIsDeleted());
+
+            if (isActive
+                    && !isAlreadyDeleted
+                    && endDate != null
+                    && endDate.isBefore(today)
+                    && ChronoUnit.DAYS.between(endDate, today) > effectiveGraceDays) {
+                application.setIsDeleted(true);
+                toSoftDelete.add(application);
+            }
+        }
+
+        if (toSoftDelete.isEmpty()) {
+            return 0;
+        }
+
+        applicationRepository.saveAll(toSoftDelete);
+        return toSoftDelete.size();
     }
 
     @Override

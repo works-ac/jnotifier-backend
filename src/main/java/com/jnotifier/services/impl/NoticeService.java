@@ -1,19 +1,27 @@
 package com.jnotifier.services.impl;
 
+import com.jnotifier.entity.Application;
 import com.jnotifier.entity.Notice;
 import com.jnotifier.exception.GenericException;
+import com.jnotifier.helpers.EditLockHelper;
+import com.jnotifier.helpers.FileHelper;
+import com.jnotifier.helpers.JobValidationHelper;
 import com.jnotifier.payload.pojo.NoticeListingsPojo;
 import com.jnotifier.payload.request.AddNewNoticeRequest;
+import com.jnotifier.payload.request.ApplicationRequest;
 import com.jnotifier.payload.request.UpdateNoticeRequest;
 import com.jnotifier.payload.response.ApiResponse;
 import com.jnotifier.payload.response.ServiceReply;
 import com.jnotifier.repository.NoticeRepository;
+import com.jnotifier.services.ApplicationService;
 import com.jnotifier.services.INoticeService;
+import com.jnotifier.services.core.FileStorageService;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.http.HttpStatusCode;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.multipart.MultipartFile;
 
 import java.io.IOException;
@@ -27,6 +35,18 @@ import java.util.Optional;
 public class NoticeService implements INoticeService {
     @Autowired
     private NoticeRepository noticeRepository;
+
+    @Autowired
+    private ApplicationService applicationService;
+
+    @Autowired
+    private FileStorageService fileStorageService;
+
+    @Autowired
+    private FileHelper fileHelper;
+
+    @Autowired
+    private EditLockHelper editLockHelper = new EditLockHelper();
 
     @Override
     public ServiceReply addNewNotice(AddNewNoticeRequest request, MultipartFile noticeAdvertisement) throws IOException {
@@ -68,6 +88,8 @@ public class NoticeService implements INoticeService {
         Notice notice = noticeRepository.findById(request.getNoticeId())
                 .orElseThrow(() -> new GenericException(ApiResponse.error("INVALID_NOTICE", "This notice does not exist")));
 
+        editLockHelper.validateEditable(notice.getCreatedAt(), "Notice");
+
         notice.setTitle(Optional.ofNullable(request.getNoticeTitle()).orElse(notice.getTitle()));
         notice.setNoticeDescription(Optional.ofNullable(request.getNoticeDesc()).orElse(notice.getNoticeDescription()));
         notice.setTags(Optional.ofNullable(request.getNoticeTags()).orElse(notice.getTags()));
@@ -108,6 +130,41 @@ public class NoticeService implements INoticeService {
         notice.setIsActive(true);
         noticeRepository.save(notice);
         map.put("message", "Notice marked as archived.");
+        return new ServiceReply().build(HttpStatusCode.valueOf(200), map);
+    }
+
+    @Override
+    @Transactional(rollbackFor = Exception.class)
+    public ServiceReply convertNoticeToJob(Long noticeId, ApplicationRequest request, MultipartFile file, MultipartFile advFile) throws IOException {
+        Notice notice = noticeRepository.findById(noticeId)
+                .orElseThrow(() -> new GenericException(ApiResponse.error("INVALID_NOTICE", "This notice does not exist")));
+
+        if (Boolean.TRUE.equals(notice.getIsDeleted())) {
+            throw new GenericException(ApiResponse.error("INVALID_NOTICE", "Deleted notice cannot be converted to a job."));
+        }
+
+        JobValidationHelper.validateAndNormalizeRequest(request);
+
+        String markdownContent = JobValidationHelper.extractAndValidateMarkdown(file);
+        if (markdownContent != null) {
+            request.setViewPageDescription(markdownContent);
+        } else if ((request.getViewPageDescription() == null || request.getViewPageDescription().isBlank())
+                && notice.getNoticeDetailedAdv() != null) {
+            request.setViewPageDescription(notice.getNoticeDetailedAdv());
+        }
+
+        JobValidationHelper.validatePdf(advFile, fileHelper);
+        if (advFile != null && !advFile.isEmpty()) {
+            request.setAdvFileName("/uploads/" + fileStorageService.saveFile(advFile));
+        }
+
+        Application savedApplication = applicationService.save(request);
+        noticeRepository.delete(notice);
+
+        Map<String, Object> map = new HashMap<>();
+        map.put("message", "Notice converted to job successfully.");
+        map.put("application", savedApplication);
+
         return new ServiceReply().build(HttpStatusCode.valueOf(200), map);
     }
 
