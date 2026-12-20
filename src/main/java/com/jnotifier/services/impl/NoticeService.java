@@ -17,6 +17,7 @@ import com.jnotifier.services.ApplicationService;
 import com.jnotifier.services.INoticeService;
 import com.jnotifier.services.core.FileStorageService;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.http.HttpStatusCode;
@@ -47,6 +48,9 @@ public class NoticeService implements INoticeService {
 
     @Autowired
     private EditLockHelper editLockHelper = new EditLockHelper();
+
+    @Value("${jnotifier.app.job-start-date-max-past-days:10}")
+    private int jobStartDateMaxPastDays = 10;
 
     @Override
     public ServiceReply addNewNotice(AddNewNoticeRequest request, MultipartFile noticeAdvertisement) throws IOException {
@@ -143,7 +147,7 @@ public class NoticeService implements INoticeService {
             throw new GenericException(ApiResponse.error("INVALID_NOTICE", "Deleted notice cannot be converted to a job."));
         }
 
-        JobValidationHelper.validateAndNormalizeRequest(request);
+        JobValidationHelper.validateAndNormalizeRequest(request, jobStartDateMaxPastDays);
 
         String markdownContent = JobValidationHelper.extractAndValidateMarkdown(file);
         if (markdownContent != null) {

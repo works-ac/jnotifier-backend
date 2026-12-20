@@ -9,9 +9,11 @@ import java.util.List;
 
 import com.jnotifier.helpers.EditLockHelper;
 import com.jnotifier.helpers.FileHelper;
+import com.jnotifier.helpers.JobValidationHelper;
 import com.jnotifier.payload.pojo.JobsListingsPojo;
 import com.jnotifier.services.core.FileStorageService;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;
@@ -33,6 +35,9 @@ public class ApplicationServiceImpl implements ApplicationService {
 
     @Autowired
     private ApplicationRepository applicationRepository;
+
+    @Value("${jnotifier.app.job-start-date-max-past-days:10}")
+    private int jobStartDateMaxPastDays = 10;
 
     @Autowired
     private FileStorageService fileStorageService;
@@ -69,9 +74,6 @@ public class ApplicationServiceImpl implements ApplicationService {
         if (requests == null || requests.isEmpty()) {
             throw new GenericException(ApiResponse.error("EMPTY_REQUEST", "Job applications list cannot be empty"));
         }
-
-        LocalDate today = LocalDate.now();
-        LocalDate pastLimit = today.minusDays(10);
 
         List<Application> applicationsToSave = new ArrayList<>();
 
@@ -114,9 +116,9 @@ public class ApplicationServiceImpl implements ApplicationService {
                 throw new GenericException(ApiResponse.error("INVALID_APPLICATION_END_DATE", prefix + "Application end date is required"));
             }
 
-            if (startDate.isBefore(today) && startDate.isBefore(pastLimit)) {
+            if (JobValidationHelper.isStartDateTooOld(startDate, jobStartDateMaxPastDays)) {
                 throw new GenericException(ApiResponse.error("INVALID_APPLICATION_START_DATE",
-                        prefix + "Application start date cannot be older than 10 days from today"));
+                        prefix + "Application start date cannot be older than " + jobStartDateMaxPastDays + " days from today"));
             }
 
             if (endDate.isBefore(startDate)) {
@@ -236,12 +238,9 @@ public class ApplicationServiceImpl implements ApplicationService {
         LocalDate applicationEndDate = request.getApplicationEndDate();
 
         if (!application.getApplicationStartDate().isEqual(request.getApplicationStartDate())) {
-            LocalDate today = LocalDate.now();
-            LocalDate pastCurrentDate = LocalDate.now().minusDays(10);
-
-            if (applicationStartDate.isBefore(today) && applicationStartDate.isBefore(pastCurrentDate))
+            if (JobValidationHelper.isStartDateTooOld(applicationStartDate, jobStartDateMaxPastDays))
                 throw new GenericException(ApiResponse.error("INVALID_APPLICATION_START_DATE",
-                        "Invalid application start date, You're not allowed to create jobs with application start date older than 10 days from today."));
+                        "Invalid application start date, You're not allowed to create jobs with application start date older than " + jobStartDateMaxPastDays + " days from today."));
         }
 
         if (!application.getApplicationEndDate().isEqual(request.getApplicationEndDate())) {

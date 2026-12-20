@@ -22,11 +22,25 @@ public final class JobValidationHelper {
 
     public static final long MAX_MARKDOWN_SIZE_BYTES = 5L * 1024 * 1024;
     public static final long MAX_PDF_SIZE_BYTES = 50L * 1024 * 1024;
+    public static final int DEFAULT_JOB_START_DATE_MAX_PAST_DAYS = 10;
 
     private JobValidationHelper() {
     }
 
+    /**
+     * Checks whether the given application start date is older than {@code maxPastDays} before today.
+     */
+    public static boolean isStartDateTooOld(LocalDate startDate, int maxPastDays) {
+        LocalDate today = LocalDate.now();
+        LocalDate pastCurrentDate = today.minusDays(maxPastDays);
+        return startDate.isBefore(today) && startDate.isBefore(pastCurrentDate);
+    }
+
     public static void validateAndNormalizeRequest(ApplicationRequest request) {
+        validateAndNormalizeRequest(request, DEFAULT_JOB_START_DATE_MAX_PAST_DAYS);
+    }
+
+    public static void validateAndNormalizeRequest(ApplicationRequest request, int maxPastDays) {
         if (request == null) {
             throw new GenericException(ApiResponse.error("INVALID_REQUEST", "Job application request is required."));
         }
@@ -49,11 +63,9 @@ public final class JobValidationHelper {
             throw new GenericException(ApiResponse.error("INVALID_APPLICATION_END_DATE", "Application end date is required."));
         }
 
-        LocalDate today = LocalDate.now();
-        LocalDate pastCurrentDate = today.minusDays(10);
-        if (startDate.isBefore(today) && startDate.isBefore(pastCurrentDate)) {
+        if (isStartDateTooOld(startDate, maxPastDays)) {
             throw new GenericException(ApiResponse.error("INVALID_APPLICATION_START_DATE",
-                    "You're not allowed to create jobs with application start date older than 10 days from today."));
+                    "You're not allowed to create jobs with application start date older than " + maxPastDays + " days from today."));
         }
         if (endDate.isBefore(startDate)) {
             throw new GenericException(ApiResponse.error("INVALID_APPLICATION_END_DATE",
