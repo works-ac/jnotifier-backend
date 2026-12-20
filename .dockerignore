@@ -1,3 +1,7 @@
 target/
 HELP.md
 .idea/
+logs/
+uploads/
+credentials.json
+secrets.json

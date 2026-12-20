@@ -9,8 +9,10 @@ import com.jnotifier.app.JNotifierConstants;
 import com.jnotifier.entity.Application;
 import com.jnotifier.entity.Category;
 import com.jnotifier.exception.GenericException;
+import com.jnotifier.helpers.EditLockHelper;
 import com.jnotifier.helpers.ExcelHelper;
 import com.jnotifier.helpers.FileHelper;
+import com.jnotifier.helpers.JobValidationHelper;
 import com.jnotifier.payload.request.ApplicationRequest;
 import com.jnotifier.payload.request.ApplicationStatusRequest;
 import com.jnotifier.payload.request.BulkApplicationRequest;
@@ -24,6 +26,7 @@ import com.jnotifier.services.core.FileStorageService;
 import jakarta.validation.Valid;
 
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.core.io.ClassPathResource;
 import org.springframework.core.io.Resource;
 import org.springframework.data.domain.Page;
@@ -54,6 +57,12 @@ public class AdminJobController {
 
     @Autowired
     private ExcelHelper excelHelper;
+
+    @Autowired
+    private EditLockHelper editLockHelper;
+
+    @Value("${jnotifier.app.job-start-date-max-past-days:10}")
+    private int jobStartDateMaxPastDays = 10;
 
     // --- Job Application Endpoints ---
 
@@ -107,10 +116,8 @@ public class AdminJobController {
         // Info: Validating application start and end dates.
         LocalDate applicationStartDate = request.getApplicationStartDate();
         LocalDate applicationEndDate = request.getApplicationEndDate();
-        LocalDate today = LocalDate.now();
-        LocalDate pastCurrentDate = LocalDate.now().minusDays(10);
 
-        if (applicationStartDate.isBefore(today) && applicationStartDate.isBefore(pastCurrentDate))
+        if (JobValidationHelper.isStartDateTooOld(applicationStartDate, jobStartDateMaxPastDays))
             throw new GenericException(ApiResponse.error("INVALID_APPLICATION_START_DATE", "Invalid application start date"));
 
         if (applicationEndDate.isBefore(applicationStartDate))
@@ -208,6 +215,9 @@ public class AdminJobController {
                                                                       @Valid @ModelAttribute ApplicationRequest request,
                                                                       @RequestParam(value = "file", required = false) MultipartFile file,
                                                                       @RequestParam(value = "advFile", required = false) MultipartFile advFile) throws IOException {
+        Application existingApplication = applicationService.findById(id);
+        editLockHelper.validateEditable(existingApplication.getCreatedAt(), "Job");
+
         // Info: Processing upcoming markdown file.
         if (file != null && !file.isEmpty()) {
             String originalFilename = file.getOriginalFilename();

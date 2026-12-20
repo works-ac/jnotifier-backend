@@ -1,7 +1,7 @@
 package com.jnotifier.helpers.query;
 
 public class ApplicationQueries {
-    public static final String GET_ALL_ARCHIVED_PUBLIC_JOBS = "SELECT a FROM Application a WHERE a.status = false";
+    public static final String GET_ALL_ARCHIVED_PUBLIC_JOBS = "SELECT a FROM Application a WHERE a.status = false AND (a.isDeleted = false OR a.isDeleted IS NULL)";
     public static final String GET_ALL_JOB_LISTING_DETAILS_PUBLIC = "SELECT NEW com.jnotifier.payload.pojo.JobsListingsPojo(\n" +
             "    j.id, \n" +
             "    j.applicationStartDate, \n" +
@@ -18,7 +18,8 @@ public class ApplicationQueries {
             "    Application j \n" +
             "    INNER JOIN User u ON j.createdBy = u.username \n" +
             "WHERE \n" +
-            "    j.status = :status";
+            "    j.status = :status AND \n" +
+            "    (j.isDeleted = false OR j.isDeleted IS NULL)";
 
     public static final String GET_ALL_JOB_LISTINGS_BY_SEARCH_CRITERIA = "SELECT NEW com.jnotifier.payload.pojo.JobsListingsPojo(\n" +
             "    j.id, \n" +
@@ -36,6 +37,7 @@ public class ApplicationQueries {
             "    Application j \n" +
             "    INNER JOIN User u ON j.createdBy = u.username \n" +
             "WHERE \n" +
-            "    j.status = :status AND \n"+
+            "    j.status = :status AND \n" +
+            "    (j.isDeleted = false OR j.isDeleted IS NULL) AND \n" +
             "    j.tags LIKE %:tags%";
 }

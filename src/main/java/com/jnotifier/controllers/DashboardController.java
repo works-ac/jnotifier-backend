@@ -4,6 +4,7 @@ import com.jnotifier.app.JNotifierConstants;
 import com.jnotifier.payload.response.ApiResponse;
 import com.jnotifier.payload.response.ServiceReply;
 import com.jnotifier.repository.ApplicationRepository;
+import com.jnotifier.repository.FreelanceJobRepository;
 import com.jnotifier.repository.MediaRepository;
 import com.jnotifier.repository.NoticeRepository;
 import com.jnotifier.repository.UserRepository;
@@ -38,6 +39,9 @@ public class DashboardController {
     @Autowired
     private MediaRepository mediaRepository;
 
+    @Autowired
+    private FreelanceJobRepository freelanceJobRepository;
+
     @GetMapping("/today-views")
     public ResponseEntity<ApiResponse<?>> getTodayViews(@RequestParam String visitedDate) {
         ServiceReply reply = viewsService.getDailyActiveViews(visitedDate);
@@ -59,6 +63,9 @@ public class DashboardController {
         stats.put("totalMedias", mediaRepository.countActiveMedia());
         stats.put("archivedJobs", applicationRepository.countByStatusFalse());
         stats.put("archivedNotices", noticeRepository.countArchivedNotices());
+        stats.put("totalFreelanceJobs", freelanceJobRepository.countTotalFreelanceJobs());
+        stats.put("activeFreelanceJobs", freelanceJobRepository.countActiveFreelanceJobs());
+        stats.put("archivedFreelanceJobs", freelanceJobRepository.countArchivedFreelanceJobs());
         return ResponseEntity.ok(ApiResponse.success(stats));
     }
 
@@ -101,6 +108,27 @@ public class DashboardController {
     public ResponseEntity<ApiResponse<Map<String, Object>>> getArchivedNotices() {
         Map<String, Object> map = new HashMap<>();
         map.put("archivedNotices", noticeRepository.countArchivedNotices());
+        return ResponseEntity.ok(ApiResponse.success(map));
+    }
+
+    @GetMapping("/total-freelance-jobs")
+    public ResponseEntity<ApiResponse<Map<String, Object>>> getTotalFreelanceJobs() {
+        Map<String, Object> map = new HashMap<>();
+        map.put("totalFreelanceJobs", freelanceJobRepository.countTotalFreelanceJobs());
+        return ResponseEntity.ok(ApiResponse.success(map));
+    }
+
+    @GetMapping("/active-freelance-jobs")
+    public ResponseEntity<ApiResponse<Map<String, Object>>> getActiveFreelanceJobs() {
+        Map<String, Object> map = new HashMap<>();
+        map.put("activeFreelanceJobs", freelanceJobRepository.countActiveFreelanceJobs());
+        return ResponseEntity.ok(ApiResponse.success(map));
+    }
+
+    @GetMapping("/archived-freelance-jobs")
+    public ResponseEntity<ApiResponse<Map<String, Object>>> getArchivedFreelanceJobs() {
+        Map<String, Object> map = new HashMap<>();
+        map.put("archivedFreelanceJobs", freelanceJobRepository.countArchivedFreelanceJobs());
         return ResponseEntity.ok(ApiResponse.success(map));
     }
 }
