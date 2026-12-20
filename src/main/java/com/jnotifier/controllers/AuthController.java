@@ -1,15 +1,7 @@
 package com.jnotifier.controllers;
 
-import java.awt.Color;
-import java.awt.Font;
-import java.awt.Graphics2D;
-import java.awt.image.BufferedImage;
-import java.io.ByteArrayOutputStream;
-import java.io.IOException;
 import java.time.format.DateTimeFormatter;
 import java.util.*;
-
-import javax.imageio.ImageIO;
 
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.jnotifier.app.JNotifierConstants;
@@ -29,6 +21,7 @@ import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.HttpStatus;
+import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.ResponseCookie;
@@ -121,17 +114,21 @@ public class AuthController {
 
     @GetMapping("/captcha")
     public ResponseEntity<ApiResponse<Map<String, String>>> getCaptcha() {
-        String captchaId = UUID.randomUUID().toString();
-        String captchaCode = generateRandomText();
+        return ResponseEntity.ok(ApiResponse.success(captchaHelper.createCaptcha()));
+    }
 
-        String captchaImageBase64 = generateCaptchaImage(captchaCode);
+    @GetMapping("/captcha/audio/{captchaId}")
+    public ResponseEntity<byte[]> getCaptchaAudio(@PathVariable String captchaId) {
+        byte[] audioBytes = captchaHelper.getCaptchaAudio(captchaId);
+        return ResponseEntity.ok()
+                .contentType(MediaType.parseMediaType("audio/mpeg"))
+                .body(audioBytes);
+    }
 
-        Map<String, String> response = new HashMap<>();
-        response.put("captchaId", captchaId);
-        response.put("captchaImage", captchaImageBase64);
-
-        captchaHelper.generateCaptcha(captchaId, captchaCode);
-        return ResponseEntity.ok(ApiResponse.success(response));
+    @GetMapping("/captcha/status/{captchaId}")
+    public ResponseEntity<ApiResponse<Map<String, Boolean>>> getCaptchaStatus(@PathVariable String captchaId) {
+        boolean verified = captchaHelper.getCaptchaStatus(captchaId);
+        return ResponseEntity.ok(ApiResponse.success(Map.of("verified", verified)));
     }
 
     @PostMapping("/signin")
@@ -554,56 +551,5 @@ public class AuthController {
 
         return ResponseEntity.noContent().header(HttpHeaders.SET_COOKIE, refCookie.toString())
                 .header(HttpHeaders.SET_COOKIE, accessCookie.toString()).build();
-    }
-
-    // --- Helper Methods ---
-
-    private String generateRandomText() {
-        String chars = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789";
-        StringBuilder sb = new StringBuilder();
-        Random rnd = new Random();
-
-        while (sb.length() < 6) {
-            int index = (int) (rnd.nextFloat() * chars.length());
-            sb.append(chars.charAt(index));
-        }
-
-        return sb.toString();
-    }
-
-    private String generateCaptchaImage(String captchaCode) {
-        try {
-            int width = 147;
-            int height = 60;
-            BufferedImage image = new BufferedImage(width, height, BufferedImage.TYPE_INT_RGB);
-            Graphics2D g2d = image.createGraphics();
-
-            // Draw background
-            g2d.setColor(Color.darkGray);
-            g2d.fillRect(0, 0, width, height);
-
-            // Draw noisy lines
-            Random rnd = new Random();
-            g2d.setColor(Color.LIGHT_GRAY);
-
-            for (int i = 0; i < 25; i++) {
-                g2d.drawLine(rnd.nextInt(width), rnd.nextInt(height), rnd.nextInt(width), rnd.nextInt(height));
-            }
-
-            // Draw text
-            g2d.setColor(new Color(203, 213, 225));
-            g2d.setFont(new Font("Arial", Font.BOLD, 32));
-            g2d.drawString(captchaCode, 12, 35);
-
-            g2d.dispose();
-
-            ByteArrayOutputStream baos = new ByteArrayOutputStream();
-            ImageIO.write(image, "png", baos);
-            byte[] bytes = baos.toByteArray();
-            String base64Image = Base64.getEncoder().encodeToString(bytes);
-            return "data:image/png;base64," + base64Image;
-        } catch (IOException e) {
-            throw new RuntimeException("Error generating captcha image", e);
-        }
     }
 }

@@ -2,6 +2,7 @@ package com.jnotifier.controllers;
 
 import com.jnotifier.app.JNotifierConstants;
 import com.jnotifier.payload.request.AddNewNoticeRequest;
+import com.jnotifier.payload.request.ApplicationRequest;
 import com.jnotifier.payload.request.UpdateNoticeRequest;
 import com.jnotifier.payload.response.ApiResponse;
 import com.jnotifier.payload.response.ServiceReply;
@@ -15,6 +16,7 @@ import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.security.core.Authentication;
 import org.springframework.web.bind.annotation.*;
+import org.springframework.web.multipart.MultipartFile;
 
 import java.io.IOException;
 
@@ -53,6 +55,16 @@ public class NoticeController {
     public ResponseEntity<ApiResponse<?>> deleteNotice(@Valid @PathVariable Long noticeId) {
         ServiceReply reply = noticeService.deleteNotice(noticeId);
         return ResponseEntity.status(reply.getHttpStatusCode()).build();
+    }
+
+    @PostMapping("/convert/{noticeId}")
+    public ResponseEntity<ApiResponse<?>> convertNoticeToJob(
+            @PathVariable Long noticeId,
+            @Valid @ModelAttribute ApplicationRequest request,
+            @RequestParam(value = "file", required = false) MultipartFile file,
+            @RequestParam(value = "advFile", required = false) MultipartFile advFile) throws IOException {
+        ServiceReply reply = noticeService.convertNoticeToJob(noticeId, request, file, advFile);
+        return ResponseEntity.status(reply.getHttpStatusCode()).body(ApiResponse.success(reply.getReply()));
     }
 
     @GetMapping("/active")

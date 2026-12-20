@@ -1,15 +1,17 @@
 package com.jnotifier.controllers;
 
 import java.io.IOException;
-import java.net.MalformedURLException;
 import java.util.List;
 import java.util.Map;
 import java.util.stream.Collectors;
 
 import com.jnotifier.app.JNotifierConstants;
 import com.jnotifier.entity.Application;
+import com.jnotifier.exception.GenericException;
 import com.jnotifier.helpers.ViewsHelper;
+import com.jnotifier.payload.pojo.FreelanceJobPublicPojo;
 import com.jnotifier.payload.response.*;
+import com.jnotifier.services.IFreelanceJobService;
 import com.jnotifier.services.core.FileStorageService;
 import com.jnotifier.services.impl.NoticeService;
 import com.jnotifier.services.impl.ViewsServiceImpl;
@@ -50,6 +52,9 @@ public class PublicJobController {
     @Autowired
     private ViewsHelper viewsHelper;
 
+    @Autowired
+    private IFreelanceJobService freelanceJobService;
+
     @GetMapping("/jobs")
     public ResponseEntity<ApiResponse<PaginatedResponse<JobApplicationResponse>>> getActiveJobList(
             @RequestParam(defaultValue = "0") int page,
@@ -68,6 +73,15 @@ public class PublicJobController {
                 ));
 
         return ResponseEntity.ok(ApiResponse.success(new PaginatedResponse<>(jobsPage)));
+    }
+
+    @GetMapping("/freelance-jobs")
+    public ResponseEntity<ApiResponse<PaginatedResponse<FreelanceJobPublicPojo>>> getActiveFreelanceJobList(
+            @RequestParam(defaultValue = "0") int page,
+            @RequestParam(defaultValue = "10") int size) {
+        Pageable pageable = PageRequest.of(page, size, Sort.by("id").descending());
+        Page<FreelanceJobPublicPojo> freelanceJobsPage = freelanceJobService.findAllActivePublicFreelanceJobs(pageable);
+        return ResponseEntity.ok(ApiResponse.success(new PaginatedResponse<>(freelanceJobsPage)));
     }
 
     @GetMapping("/jobs/search")
@@ -126,6 +140,9 @@ public class PublicJobController {
     @GetMapping("/applications/{applicationId}")
     public ResponseEntity<ApiResponse<FullJobApplicationResponse>> getJobApplication(@PathVariable Long applicationId) {
         Application application = applicationService.findById(applicationId);
+        if (Boolean.TRUE.equals(application.getIsDeleted())) {
+            throw new GenericException(ApiResponse.error("RESOURCE_NOT_FOUND", "Application not found with id: " + applicationId));
+        }
         FullJobApplicationResponse response = new FullJobApplicationResponse(application.getTitle(), application.getTags(),
                 application.getApplicationStartDate(), application.getApplicationEndDate(), application.getShortDescription(),
                 application.getAdvertisementNo(), applicationId, application.getViewPageDescription(), application.getApplyLink(),
