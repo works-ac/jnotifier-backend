@@ -11,6 +11,7 @@ public class FullJobApplicationResponse {
     private String advNo;
     private long applicationId;
     private String viewPageDescription;
+    private java.util.List<JobUpdateResponse> updates;
     private String applyLink;
     private String advFilePath;
     private Boolean status;
@@ -98,6 +99,14 @@ public class FullJobApplicationResponse {
 
     public void setApplicationId(long applicationId) {
         this.applicationId = applicationId;
+    }
+
+    public java.util.List<JobUpdateResponse> getUpdates() {
+        return updates;
+    }
+
+    public void setUpdates(java.util.List<JobUpdateResponse> updates) {
+        this.updates = updates;
     }
 
     public String getViewPageDescription() {

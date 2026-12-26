@@ -2,6 +2,7 @@ package com.jnotifier.controllers;
 
 import com.jnotifier.app.JNotifierConstants;
 import com.jnotifier.exception.GenericException;
+import com.jnotifier.helpers.CaptchaHelper;
 import com.jnotifier.helpers.ExcelHelper;
 import com.jnotifier.payload.request.BulkFreelanceJobRequest;
 import com.jnotifier.payload.request.FreelanceJobRequest;
@@ -10,6 +11,7 @@ import com.jnotifier.payload.response.ServiceReply;
 import com.jnotifier.services.IFreelanceJobService;
 import jakarta.validation.Valid;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.core.io.ClassPathResource;
 import org.springframework.core.io.Resource;
 import org.springframework.data.domain.PageRequest;
@@ -37,16 +39,32 @@ public class FreelanceJobController {
     @Autowired
     private ExcelHelper excelHelper;
 
+    @Autowired
+    private CaptchaHelper captchaHelper;
+
+    @Value("${jnotifier.app.bulk-freelance-excel-max-size-mb:5}")
+    private int bulkFreelanceExcelMaxSizeMb = BulkFreelanceJobRequest.DEFAULT_EXCEL_FILE_SIZE_MB;
+
     @PostMapping("/add")
     public ResponseEntity<ApiResponse<?>> createFreelanceJob(@Valid @RequestBody FreelanceJobRequest request) {
         ServiceReply reply = freelanceJobService.createFreelanceJob(request);
         return ResponseEntity.status(reply.getHttpStatusCode()).body(ApiResponse.success(reply.getReply()));
     }
 
-    @PostMapping("/bulk")
+    @PostMapping(value = "/bulk", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
     public ResponseEntity<ApiResponse<?>> createBulkFreelanceJobs(
-            @Valid @RequestBody BulkFreelanceJobRequest bulkRequest) {
-        ServiceReply reply = freelanceJobService.createBulkFreelanceJobs(bulkRequest.getFreelanceJobs());
+            @RequestPart("data") @Valid BulkFreelanceJobRequest bulkRequest,
+            @RequestPart("files") List<MultipartFile> files) throws IOException {
+        String captchaId = bulkRequest.getCaptchaId() != null ? bulkRequest.getCaptchaId().trim() : "";
+        String captcha = bulkRequest.getCaptcha() != null ? bulkRequest.getCaptcha().trim() : "";
+
+        if (captchaId.isEmpty() || captcha.isEmpty() || !captchaHelper.validateCaptcha(captchaId, captcha)) {
+            return ResponseEntity.badRequest()
+                    .body(ApiResponse.error("INVALID_CAPTCHA", "Captcha is incorrect or expired."));
+        }
+        captchaHelper.clearCaptcha(captchaId);
+
+        ServiceReply reply = freelanceJobService.createBulkFreelanceJobsWithFiles(bulkRequest.getFreelanceJobs(), files);
         return ResponseEntity.status(reply.getHttpStatusCode()).body(ApiResponse.success(reply.getReply()));
     }
 
@@ -60,21 +78,37 @@ public class FreelanceJobController {
         if (originalFilename == null || (!originalFilename.toLowerCase().endsWith(".xlsx") && !originalFilename.toLowerCase().endsWith(".xls"))) {
             throw new GenericException(ApiResponse.error("INVALID_FILE_TYPE", "Only Excel files (.xlsx) are supported."));
         }
+        int effectiveMaxMb = BulkFreelanceJobRequest.resolveEffectiveMaxExcelSizeMb(bulkFreelanceExcelMaxSizeMb);
+        long maxBytes = (long) effectiveMaxMb * 1024 * 1024;
+        if (file.getSize() > maxBytes) {
+            throw new GenericException(ApiResponse.error("INVALID_FILE_SIZE",
+                    "Excel file size cannot exceed " + effectiveMaxMb + " MB."));
+        }
 
         List<FreelanceJobRequest> parsed = excelHelper.parseFreelanceJobsFromExcel(file.getInputStream());
         return ResponseEntity.ok(ApiResponse.success(parsed));
     }
 
+    @GetMapping("/bulk/config")
+    @PreAuthorize("hasRole('ADMIN') or hasRole('SUPERADMIN')")
+    public ResponseEntity<ApiResponse<java.util.Map<String, Integer>>> getBulkFreelanceConfig() {
+        int effectiveMaxMb = BulkFreelanceJobRequest.resolveEffectiveMaxExcelSizeMb(bulkFreelanceExcelMaxSizeMb);
+        return ResponseEntity.ok(ApiResponse.success(java.util.Map.of(
+                "maxExcelFileSizeMb", effectiveMaxMb,
+                "maxCapMb", BulkFreelanceJobRequest.MAX_EXCEL_FILE_SIZE_MB_CAP
+        )));
+    }
+
     @GetMapping("/bulk/template")
     @PreAuthorize("hasRole('ADMIN') or hasRole('SUPERADMIN')")
     public ResponseEntity<Resource> downloadBulkFreelanceTemplate() {
-        Resource resource = new ClassPathResource("bulk-freelance-job-creation-template.xlsx");
+        Resource resource = new ClassPathResource("bulk-freelance-job-creation-template-v2.xlsx");
         if (!resource.exists()) {
             throw new GenericException(ApiResponse.error("FILE_NOT_FOUND", "Template file not found on server."));
         }
 
         return ResponseEntity.ok()
-                .header(HttpHeaders.CONTENT_DISPOSITION, "attachment; filename=\"bulk-freelance-job-creation-template.xlsx\"")
+                .header(HttpHeaders.CONTENT_DISPOSITION, "attachment; filename=\"bulk-freelance-job-creation-template-v2.xlsx\"")
                 .contentType(MediaType.parseMediaType("application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"))
                 .body(resource);
     }

@@ -17,6 +17,10 @@ public interface ApplicationService {
 
     Application uploadFiles(Long id, MultipartFile file, MultipartFile advFile) throws IOException;
 
+    Application uploadUpdates(Long id, MultipartFile file) throws IOException;
+
+    void deleteJobUpdate(Long updateId);
+
     Application update(Long id, ApplicationRequest request);
 
     Application updateStatus(Long id, Boolean status);
@@ -40,6 +44,8 @@ public interface ApplicationService {
     Page<JobsListingsPojo> findAllArchiveJobListingsDetails(int page, int size);
 
     Page<JobsListingsPojo> findAllJobListingsBySeachCriteria(String tags, int page, int size);
+
+    Page<JobsListingsPojo> findAllJobListingsBySeachCriteria(String tags, String applicationId, int page, int size);
 
     int softDeleteExpiredActiveJobs(LocalDate referenceDate, int graceDays);
 }

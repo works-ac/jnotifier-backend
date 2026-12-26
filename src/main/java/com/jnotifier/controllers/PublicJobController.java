@@ -38,6 +38,9 @@ public class PublicJobController {
     private ApplicationService applicationService;
 
     @Autowired
+    private com.jnotifier.repository.ExistingJobUpdateRepository existingJobUpdateRepository;
+
+    @Autowired
     private CategoryService categoryService;
 
     @Autowired
@@ -87,8 +90,18 @@ public class PublicJobController {
     @GetMapping("/jobs/search")
     public ResponseEntity<ApiResponse<PaginatedResponse<JobApplicationResponse>>> getActiveJobListBySearchCriteria(
             @RequestParam(defaultValue = "0") int page,
-            @RequestParam(defaultValue = "10") int size, @RequestParam String search) {
-        Page<JobApplicationResponse> jobsPage = applicationService.findAllJobListingsBySeachCriteria(search, page, size)
+            @RequestParam(defaultValue = "10") int size,
+            @RequestParam(required = false) String search,
+            @RequestParam(required = false) String applicationId) {
+        String normalizedSearch = (search != null && !search.trim().isEmpty()) ? search.trim() : null;
+        String normalizedApplicationId = (applicationId != null && !applicationId.trim().isEmpty()) ? applicationId.trim() : null;
+        if (normalizedApplicationId != null && normalizedApplicationId.length() > 100) {
+            throw new GenericException(ApiResponse.error("INVALID_APPLICATION_ID", "Application ID cannot exceed 100 characters."));
+        }
+        if (normalizedSearch == null && normalizedApplicationId == null) {
+            throw new GenericException(ApiResponse.error("INVALID_SEARCH_CRITERIA", "Please provide a category or Application ID to search."));
+        }
+        Page<JobApplicationResponse> jobsPage = applicationService.findAllJobListingsBySeachCriteria(normalizedSearch, normalizedApplicationId, page, size)
                 .map(app -> new JobApplicationResponse(
                         app.getTitle(),
                         app.getTags(),
@@ -147,6 +160,12 @@ public class PublicJobController {
                 application.getApplicationStartDate(), application.getApplicationEndDate(), application.getShortDescription(),
                 application.getAdvertisementNo(), applicationId, application.getViewPageDescription(), application.getApplyLink(),
                 application.getAdvFileName(),application.getStatus());
+        response.setUpdates(
+                existingJobUpdateRepository.findByApplicationIdAndIsDeletedFalseAndIsActiveTrueOrderByCreatedAtAsc(applicationId)
+                        .stream()
+                        .map(u -> new com.jnotifier.payload.response.JobUpdateResponse(u.getId(), u.getContent(), u.getCreatedAt(), u.getIsActive()))
+                        .toList()
+        );
 
         return ResponseEntity.ok(ApiResponse.success(response));
     }

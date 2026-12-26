@@ -36,6 +36,9 @@ public class ApplicationServiceImpl implements ApplicationService {
     @Autowired
     private ApplicationRepository applicationRepository;
 
+    @Autowired
+    private com.jnotifier.repository.ExistingJobUpdateRepository existingJobUpdateRepository;
+
     @Value("${jnotifier.app.job-start-date-max-past-days:10}")
     private int jobStartDateMaxPastDays = 10;
 
@@ -68,6 +71,7 @@ public class ApplicationServiceImpl implements ApplicationService {
 
         return applicationRepository.save(application);
     }
+
 
     @Override
     public List<Application> saveBulk(List<ApplicationRequest> requests) {
@@ -216,6 +220,37 @@ public class ApplicationServiceImpl implements ApplicationService {
     }
 
     @Override
+    public Application uploadUpdates(Long id, MultipartFile file) throws IOException {
+        if (file == null || file.isEmpty()) {
+            throw new GenericException(ApiResponse.error("INVALID_FILE", "Please select a markdown (.md) file to upload."));
+        }
+
+        Application application = applicationRepository.findById(id)
+                .orElseThrow(() -> new GenericException(ApiResponse.error("RESOURCE_NOT_FOUND", "Application not found with id: " + id)));
+
+        if (Boolean.TRUE.equals(application.getIsDeleted())) {
+            throw new GenericException(ApiResponse.error("RESOURCE_DELETED", "Cannot upload updates to a deleted application."));
+        }
+
+        String markdownContent = com.jnotifier.helpers.JobValidationHelper.extractAndValidateMarkdown(file);
+        com.jnotifier.entity.ExistingJobUpdate jobUpdate = new com.jnotifier.entity.ExistingJobUpdate(application, markdownContent.trim());
+        existingJobUpdateRepository.save(jobUpdate);
+
+        return application;
+    }
+
+    @Override
+    public void deleteJobUpdate(Long updateId) {
+        com.jnotifier.entity.ExistingJobUpdate update = existingJobUpdateRepository.findById(updateId)
+                .orElseThrow(() -> new GenericException(ApiResponse.error("RESOURCE_NOT_FOUND", "Job update not found with id: " + updateId)));
+        if (Boolean.FALSE.equals(update.getIsActive())) {
+            throw new GenericException(ApiResponse.error("INVALID_OPERATION", "This job update is already inactive."));
+        }
+        update.setIsActive(false);
+        existingJobUpdateRepository.save(update);
+    }
+
+    @Override
     public Application update(Long id, ApplicationRequest request) {
         Application application = findById(id);
         ensureNotDeleted(application);
@@ -258,6 +293,7 @@ public class ApplicationServiceImpl implements ApplicationService {
         return applicationRepository.save(application);
     }
 
+
     @Override
     public Application updateStatus(Long id, Boolean status) {
         Application application = findById(id);
@@ -265,6 +301,7 @@ public class ApplicationServiceImpl implements ApplicationService {
         application.setStatus(status);
         return applicationRepository.save(application);
     }
+
 
     @Override
     @Transactional(readOnly = true)
@@ -332,7 +369,7 @@ public class ApplicationServiceImpl implements ApplicationService {
                     && endDate != null
                     && endDate.isBefore(today)
                     && ChronoUnit.DAYS.between(endDate, today) > effectiveGraceDays) {
-                application.setIsDeleted(true);
+                application.setStatus(false);
                 toSoftDelete.add(application);
             }
         }
@@ -365,7 +402,12 @@ public class ApplicationServiceImpl implements ApplicationService {
 
     @Override
     public Page<JobsListingsPojo> findAllJobListingsBySeachCriteria(String tags, int page, int size) {
+        return findAllJobListingsBySeachCriteria(tags, null, page, size);
+    }
+
+    @Override
+    public Page<JobsListingsPojo> findAllJobListingsBySeachCriteria(String tags, String applicationId, int page, int size) {
         Pageable pageable = PageRequest.of(page, size, Sort.by("id").descending());
-        return applicationRepository.findAllJobListingsBySearchCriteria(true, tags, pageable);
+        return applicationRepository.findAllJobListingsBySearchCriteria(true, tags, applicationId, pageable);
     }
 }

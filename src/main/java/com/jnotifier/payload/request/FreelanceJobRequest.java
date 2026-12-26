@@ -6,12 +6,12 @@ import jakarta.validation.constraints.Size;
 
 public class FreelanceJobRequest {
 
-    public static final String TITLE_REGEX = "^[A-Za-z0-9/(),&\\s-]+$";
+    public static final String TITLE_REGEX = "^[A-Za-z0-9/(),&.\\s-]+$";
     public static final String TAGS_REGEX = "^[A-Za-z0-9\\s,/-]+$";
 
     @NotBlank(message = "Job title is required.")
     @Size(max = 100, message = "Job title cannot exceed 100 characters.")
-    @Pattern(regexp = TITLE_REGEX, message = "Job title can only contain letters, numbers, spaces, and / ( ) , & - characters.")
+    @Pattern(regexp = TITLE_REGEX, message = "Job title can only contain letters, numbers, spaces, and / ( ) , & . - characters.")
     private String title;
 
     @NotBlank(message = "Job description is required.")
