@@ -8,6 +8,7 @@ public class ProtectedJobApplicationResponse extends JobApplicationResponse {
     private LocalDateTime lastUpdatedOn;
     private Boolean status;
     private String viewPageDescription;
+    private java.util.List<JobUpdateResponse> updates;
     private String advUri;
     private String applyLink;
 
@@ -45,6 +46,14 @@ public class ProtectedJobApplicationResponse extends JobApplicationResponse {
 
     public void setStatus(Boolean status) {
         this.status = status;
+    }
+
+    public java.util.List<JobUpdateResponse> getUpdates() {
+        return updates;
+    }
+
+    public void setUpdates(java.util.List<JobUpdateResponse> updates) {
+        this.updates = updates;
     }
 
     public String getViewPageDescription() {

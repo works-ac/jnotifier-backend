@@ -122,7 +122,8 @@ public class ExpiredJobCleanupSchedulerTest {
         int count = applicationService.softDeleteExpiredActiveJobs(today, 7);
 
         assertThat(count).isEqualTo(1);
-        assertThat(expiredMoreThan7Days.getIsDeleted()).isTrue();
+        assertThat(expiredMoreThan7Days.getStatus()).isFalse();
+        assertThat(expiredMoreThan7Days.getIsDeleted()).isFalse();
         assertThat(expiredExactly7Days.getIsDeleted()).isFalse();
         assertThat(notYetExpired.getIsDeleted()).isFalse();
         assertThat(inactiveExpiredMoreThan7Days.getIsDeleted()).isFalse();

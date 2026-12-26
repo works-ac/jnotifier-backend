@@ -47,6 +47,9 @@ public class AdminJobController {
     private ApplicationService applicationService;
 
     @Autowired
+    private com.jnotifier.repository.ExistingJobUpdateRepository existingJobUpdateRepository;
+
+    @Autowired
     private CategoryService categoryService;
 
     @Autowired
@@ -183,6 +186,22 @@ public class AdminJobController {
         return ResponseEntity.ok(ApiResponse.success(updated));
     }
 
+    @DeleteMapping("/applications/updates/{updateId}")
+    @PreAuthorize("hasRole('ADMIN')")
+    public ResponseEntity<ApiResponse<String>> deleteApplicationUpdate(@PathVariable Long updateId) {
+        applicationService.deleteJobUpdate(updateId);
+        return ResponseEntity.ok(ApiResponse.success("Job update deleted successfully."));
+    }
+
+    @PostMapping("/applications/{id}/updates")
+    @PreAuthorize("hasRole('ADMIN')")
+    public ResponseEntity<ApiResponse<Application>> uploadApplicationUpdates(
+            @PathVariable Long id,
+            @RequestParam("file") MultipartFile file) throws IOException {
+        Application updated = applicationService.uploadUpdates(id, file);
+        return ResponseEntity.ok(ApiResponse.success(updated));
+    }
+
     @GetMapping("/jobs")
     @PreAuthorize("hasRole('ADMIN')")
     public ResponseEntity<ApiResponse<PaginatedResponse<ProtectedJobApplicationResponse>>> getActiveJobList(Authentication authentication,
@@ -190,21 +209,30 @@ public class AdminJobController {
                                                                                                             @RequestParam(defaultValue = "10") int size) {
         String createdBy = authentication.getName();
         Page<ProtectedJobApplicationResponse> jobsPage = applicationService.findAllPageable(createdBy, page, size)
-                .map(app -> new ProtectedJobApplicationResponse(
-                        app.getTitle(),
-                        app.getTags(),
-                        app.getApplicationStartDate(),
-                        app.getApplicationEndDate(),
-                        app.getShortDescription(),
-                        app.getAdvertisementNo(),
-                        app.getId(),
-                        app.getCreatedAt(),
-                        app.getUpdatedAt(),
-                        app.getStatus(),
-                        app.getViewPageDescription(),
-                        app.getAdvFileName(),
-                        app.getApplyLink()
-                ));
+                .map(app -> {
+                    ProtectedJobApplicationResponse dto = new ProtectedJobApplicationResponse(
+                            app.getTitle(),
+                            app.getTags(),
+                            app.getApplicationStartDate(),
+                            app.getApplicationEndDate(),
+                            app.getShortDescription(),
+                            app.getAdvertisementNo(),
+                            app.getId(),
+                            app.getCreatedAt(),
+                            app.getUpdatedAt(),
+                            app.getStatus(),
+                            app.getViewPageDescription(),
+                            app.getAdvFileName(),
+                            app.getApplyLink()
+                    );
+                    dto.setUpdates(
+                            existingJobUpdateRepository.findByApplicationIdAndIsDeletedFalseOrderByCreatedAtAsc(app.getId())
+                                    .stream()
+                                    .map(u -> new com.jnotifier.payload.response.JobUpdateResponse(u.getId(), u.getContent(), u.getCreatedAt(), u.getIsActive()))
+                                    .toList()
+                    );
+                    return dto;
+                });
 
         return ResponseEntity.ok(ApiResponse.success(new PaginatedResponse<>(jobsPage)));
     }

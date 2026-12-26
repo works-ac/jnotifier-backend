@@ -39,5 +39,6 @@ public class ApplicationQueries {
             "WHERE \n" +
             "    j.status = :status AND \n" +
             "    (j.isDeleted = false OR j.isDeleted IS NULL) AND \n" +
-            "    j.tags LIKE %:tags%";
+            "    (:tags IS NULL OR j.tags LIKE CONCAT('%', :tags, '%')) AND \n" +
+            "    (:applicationId IS NULL OR CAST(j.id AS string) = :applicationId OR LOWER(COALESCE(j.advertisementNo, '')) LIKE LOWER(CONCAT('%', :applicationId, '%')))";
 }

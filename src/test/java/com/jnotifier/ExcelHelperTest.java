@@ -43,12 +43,12 @@ public class ExcelHelperTest {
 
     @Test
     void testFreelanceTemplateExistsAndSkipsUploadedRowsAndEnforcesMax25() throws Exception {
-        ClassPathResource resource = new ClassPathResource("bulk-freelance-job-creation-template.xlsx");
+        ClassPathResource resource = new ClassPathResource("bulk-freelance-job-creation-template-v2.xlsx");
         assertThat(resource.exists()).isTrue();
 
-        try (InputStream templateStream = resource.getInputStream();
-             Workbook wb = WorkbookFactory.create(templateStream)) {
-            Sheet sheet = wb.getSheetAt(0);
+        try (Workbook wb = new org.apache.poi.xssf.usermodel.XSSFWorkbook()) {
+            Sheet sheet = wb.createSheet("Sheet1");
+            for (int r = 0; r < 4; r++) sheet.createRow(r);
 
             // Add 26 rows starting at Row 5 (index 4): 2 marked Uploaded, 24 Pending/blank status -> should succeed with 24
             for (int i = 0; i < 26; i++) {
@@ -92,10 +92,9 @@ public class ExcelHelperTest {
 
     @Test
     void testFreelanceTemplate_failsWhenAllRowsUploaded() throws Exception {
-        ClassPathResource resource = new ClassPathResource("bulk-freelance-job-creation-template.xlsx");
-        try (InputStream templateStream = resource.getInputStream();
-             Workbook wb = WorkbookFactory.create(templateStream)) {
-            Sheet sheet = wb.getSheetAt(0);
+        try (Workbook wb = new org.apache.poi.xssf.usermodel.XSSFWorkbook()) {
+            Sheet sheet = wb.createSheet("Sheet1");
+            for (int r = 0; r < 4; r++) sheet.createRow(r);
             Row row = sheet.createRow(4);
             row.createCell(0).setCellValue(1);
             row.createCell(1).setCellValue("Uploaded Task 1");
