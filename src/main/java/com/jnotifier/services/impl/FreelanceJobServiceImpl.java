@@ -3,7 +3,9 @@ package com.jnotifier.services.impl;
 import com.jnotifier.entity.FreelanceJob;
 import com.jnotifier.exception.GenericException;
 import com.jnotifier.helpers.EditLockHelper;
+import com.jnotifier.helpers.JobValidationHelper;
 import com.jnotifier.payload.pojo.FreelanceJobPublicPojo;
+import com.jnotifier.payload.request.BulkFreelanceJobRequest;
 import com.jnotifier.payload.request.FreelanceJobRequest;
 import com.jnotifier.payload.response.ApiResponse;
 import com.jnotifier.payload.response.PaginatedResponse;
@@ -16,6 +18,9 @@ import org.springframework.data.domain.Pageable;
 import org.springframework.http.HttpStatusCode;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.web.multipart.MultipartFile;
+
+import java.io.IOException;
 
 import java.util.ArrayList;
 import java.util.Arrays;
@@ -60,7 +65,7 @@ public class FreelanceJobServiceImpl implements IFreelanceJobService {
         }
         if (!TITLE_PATTERN.matcher(title).matches()) {
             throw new GenericException(ApiResponse.error("INVALID_TITLE",
-                    errorPrefix + "Job title can only contain letters, numbers, spaces, and / ( ) , & - characters."));
+                    errorPrefix + "Job title can only contain letters, numbers, spaces, and / ( ) , & . - characters."));
         }
 
         String description = request.getDescription() != null ? request.getDescription().trim() : "";
@@ -127,6 +132,52 @@ public class FreelanceJobServiceImpl implements IFreelanceJobService {
         for (int i = 0; i < requests.size(); i++) {
             String prefix = "Row " + (i + 1) + ": ";
             NormalizedFields normalized = validateAndNormalize(requests.get(i), 5, 10, prefix);
+            FreelanceJob job = new FreelanceJob(normalized.title(), normalized.description(), normalized.tags());
+            job.setIsActive(true);
+            job.setIsDeleted(false);
+            jobsToSave.add(job);
+        }
+
+        List<FreelanceJob> saved = freelanceJobRepository.saveAll(jobsToSave);
+
+        Map<String, Object> map = new HashMap<>();
+        map.put("message", saved.size() + " freelance jobs created successfully.");
+        map.put("freelanceJobs", saved);
+
+        return new ServiceReply().build(HttpStatusCode.valueOf(201), map);
+    }
+
+    @Override
+    @Transactional
+    public ServiceReply createBulkFreelanceJobsWithFiles(
+            List<BulkFreelanceJobRequest.BulkFreelanceJobItem> items,
+            List<MultipartFile> descriptionFiles) throws IOException {
+        if (items == null || items.isEmpty()) {
+            throw new GenericException(ApiResponse.error("EMPTY_REQUEST", "Freelance jobs list cannot be empty."));
+        }
+        if (items.size() > MAX_BULK_JOBS) {
+            throw new GenericException(ApiResponse.error("EXCEEDS_MAX_LIMIT",
+                    "You can create at most " + MAX_BULK_JOBS + " freelance jobs at a time."));
+        }
+        if (descriptionFiles == null || descriptionFiles.size() != items.size()) {
+            throw new GenericException(ApiResponse.error("INVALID_FILES_COUNT",
+                    "Please upload exactly " + items.size() + " Markdown (.md) job description file(s) matching the jobs."));
+        }
+
+        List<FreelanceJob> jobsToSave = new ArrayList<>();
+        for (int i = 0; i < items.size(); i++) {
+            String prefix = "Row " + (i + 1) + ": ";
+            BulkFreelanceJobRequest.BulkFreelanceJobItem item = items.get(i);
+            MultipartFile mdFile = descriptionFiles.get(i);
+
+            if (mdFile == null || mdFile.isEmpty()) {
+                throw new GenericException(ApiResponse.error("INVALID_FILE", prefix + "Markdown (.md) job description file is required."));
+            }
+
+            String description = JobValidationHelper.extractAndValidateMarkdown(mdFile);
+            FreelanceJobRequest tempRequest = new FreelanceJobRequest(item.getTitle(), description, item.getTags());
+            NormalizedFields normalized = validateAndNormalize(tempRequest, 5, 10, prefix);
+
             FreelanceJob job = new FreelanceJob(normalized.title(), normalized.description(), normalized.tags());
             job.setIsActive(true);
             job.setIsDeleted(false);

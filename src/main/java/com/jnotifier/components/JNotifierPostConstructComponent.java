@@ -1,5 +1,6 @@
 package com.jnotifier.components;
 
+import com.jnotifier.helpers.query.migrations.ApplicationMigrationQuery;
 import com.jnotifier.helpers.query.migrations.CreateSchemaQuery;
 import jakarta.annotation.PostConstruct;
 import org.slf4j.Logger;
@@ -23,6 +24,10 @@ public class JNotifierPostConstructComponent {
             jdbcTemplate.execute(CreateSchemaQuery.UPDATE_ROLES_CHECK_CONSTRAINT);
             jdbcTemplate.execute(CreateSchemaQuery.UPDATE_USERS_DOB_NULLABLE);
             jdbcTemplate.execute(CreateSchemaQuery.ADD_USERS_PROFILE_PICTURE_COLUMNS);
+            int migratedJobs = jdbcTemplate.update(ApplicationMigrationQuery.FIX_EXPIRED_SOFT_DELETED_JOBS);
+            if (migratedJobs > 0) {
+                logger.info("Migrated {} expired job(s) from (status=true, is_deleted=true) to (status=false, is_deleted=false).", migratedJobs);
+            }
             logger.info("ALL SCHEMA QUERIES HAVE BEEN EXECUTED SUCCESSFULLY.");
         } catch (Exception e) {
             logger.warn("Schema initialization warning: {}", e.getMessage());
